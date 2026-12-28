@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Mercedes W210 Winter Drive</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101923;color:#fff;font-family:Arial,sans-serif;touch-action:none}
+#game{display:block;width:100%;height:100%;background:#b9d4e2}
+#hud{position:fixed;inset:12px 12px auto;display:flex;justify-content:space-between;pointer-events:none;text-shadow:0 2px 5px #000;font-weight:700}
+#speed{font-size:30px}#gear{font-size:14px;opacity:.85}
+#help{position:fixed;left:50%;top:12px;transform:translateX(-50%);font-size:12px;opacity:.8;text-align:center;pointer-events:none}
+#controls{position:fixed;bottom:18px;left:0;right:0;display:flex;justify-content:space-between;padding:0 22px;pointer-events:none}
+.pad{display:flex;gap:12px;pointer-events:auto}
+button{border:1px solid #ffffff66;background:#142536bb;color:white;border-radius:16px;width:66px;height:66px;font-size:26px;font-weight:bold;touch-action:none;box-shadow:0 4px 14px #0005}
+button:active,.pressed{background:#4c7899}
+#start{position:fixed;inset:0;background:#07121dcc;display:flex;align-items:center;justify-content:center;text-align:center;padding:25px}
+.panel{max-width:340px;background:#142536ee;border:1px solid #ffffff33;border-radius:22px;padding:26px;box-shadow:0 15px 45px #0008}
+h1{font-size:27px;margin:0 0 8px}p{line-height:1.45;color:#d4e2ed;font-size:14px}
+#go{width:auto;height:auto;padding:14px 28px;font-size:16px;background:#2875a9;border:0;border-radius:12px}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div><div id="speed">0 км/ч</div><div id="gear">W210 • ЗИМНИЙ ЗАЕЗД</div></div><div id="distance">0 м</div></div>
+<div id="help">Управление: кнопки или ← → • газ ↑ • тормоз ↓</div>
+<div id="controls">
+ <div class="pad"><button id="left">←</button><button id="right">→</button></div>
+ <div class="pad"><button id="brake">↓</button><button id="gas">↑</button></div>
+</div>
+<div id="start"><div class="panel"><h1>Mercedes-Benz W210</h1><p>Зимняя дорога. Разгонись, проходи повороты и удерживай машину на трассе.</p><p>Версия для iPhone: лёгкая графика без 3D-библиотек.</p><button id="go">НАЧАТЬ ЗАЕЗД</button></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d',{alpha:false});
+const speedEl=document.getElementById('speed'),distEl=document.getElementById('distance');
+let W=0,H=0,dpr=1,running=false,last=0,acc=0,dist=0,speed=0,steer=0,playerX=0,roadCurve=0,curveTarget=0,curveTimer=0,shake=0;
+const keys={left:false,right:false,gas:false,brake:false};
+function resize(){dpr=Math.min(window.devicePixelRatio||1,1.35);W=innerWidth;H=innerHeight;canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+function bind(id,key){const b=document.getElementById(id);const down=e=>{e.preventDefault();keys[key]=true;b.classList.add('pressed')};const up=e=>{e.preventDefault();keys[key]=false;b.classList.remove('pressed')};b.addEventListener('pointerdown',down);['pointerup','pointercancel','pointerleave'].forEach(t=>b.addEventListener(t,up))}
+bind('left','left');bind('right','right');bind('gas','gas');bind('brake','brake');
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=true;if(e.key==='ArrowRight'||e.key==='d')keys.right=true;if(e.key==='ArrowUp'||e.key==='w')keys.gas=true;if(e.key==='ArrowDown'||e.key==='s')keys.brake=true});
+addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=false;if(e.key==='ArrowRight'||e.key==='d')keys.right=false;if(e.key==='ArrowUp'||e.key==='w')keys.gas=false;if(e.key==='ArrowDown'||e.key==='s')keys.brake=false});
+document.getElementById('go').addEventListener('click',()=>{document.getElementById('start').style.display='none';running=true;last=performance.now();requestAnimationFrame(loop)});
+function polygon(points,color){ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);ctx.closePath();ctx.fill()}
+function drawTree(x,y,s){ctx.fillStyle='#493d32';ctx.fillRect(x-s*.07,y-s*.05,s*.14,s*.48);polygon([[x,y-s],[x-s*.42,y-s*.25],[x-s*.2,y-s*.28],[x-s*.55,y+s*.02],[x+s*.55,y+s*.02],[x+s*.2,y-s*.28],[x+s*.42,y-s]],'#315344');polygon([[x,y-s*.82],[x-s*.3,y-s*.3],[x+s*.3,y-s*.3]],'#dceaf0')}
+function drawCar(x,y,scale){
+ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+ctx.fillStyle='#0005';ctx.beginPath();ctx.ellipse(0,6,54,91,0,0,Math.PI*2);ctx.fill();
+// wheels
+ctx.fillStyle='#15191d';ctx.fillRect(-49,-49,14,42);ctx.fillRect(35,-49,14,42);ctx.fillRect(-49,35,14,42);ctx.fillRect(35,35,14,42);
+// body silhouette and panels
+polygon([[-36,-82],[36,-82],[48,-48],[51,38],[38,79],[-38,79],[-51,38],[-48,-48]],'#aeb9c2');
+polygon([[-31,-76],[31,-76],[42,-45],[43,43],[31,72],[-31,72],[-43,43],[-42,-45]],'#d7e0e6');
+polygon([[-31,-55],[31,-55],[34,-17],[-34,-17]],'#263b4b');
+polygon([[-34,-12],[34,-12],[32,39],[-32,39]],'#9aaab5');
+ctx.fillStyle='#24313b';ctx.fillRect(-31,-9,62,4);ctx.fillRect(-31,34,62,4);
+ctx.fillStyle='#f6f1dc';ctx.fillRect(-37,-70,16,7);ctx.fillRect(21,-70,16,7);
+ctx.fillStyle='#b83235';ctx.fillRect(-37,64,17,7);ctx.fillRect(20,64,17,7);
+ctx.fillStyle='#7e8b94';ctx.fillRect(-7,65,14,5);
+ctx.restore();
+}
+function render(dt){
+const horizon=H*.34, roadBottom=H*1.12, center=W*.5;
+ctx.fillStyle='#b9d4e2';ctx.fillRect(0,0,W,H);
+const grad=ctx.createLinearGradient(0,horizon,0,H);grad.addColorStop(0,'#e6f0f3');grad.addColorStop(1,'#a8c4d2');ctx.fillStyle=grad;ctx.fillRect(0,horizon,W,H-horizon);
+// distant hills
+polygon([[0,horizon+35],[W*.15,horizon-18],[W*.3,horizon+28],[W*.52,horizon-28],[W*.75,horizon+25],[W*.9,horizon-10],[W,horizon+30],[W,H]],'#dce8ec');
+const bend=roadCurve;
+function roadX(t){return center + bend*(1-t)*(1-t)*W*.38}
+for(let i=0;i<22;i++){let t=i/22,y=horizon+(H-horizon)*t;let s=.35+t*1.45;let x=roadX(t);let half= W*(.075+t*.31);ctx.fillStyle='#f7fbfc';ctx.fillRect(0,y,W,Math.max(2,H/22+2));polygon([[x-half,y],[x+half,y],[x+half+10*s,y+H/22+2],[x-half-10*s,y+H/22+2]],'#626d75');let stripe=(Math.floor(dist*.12+i)%2===0);if(stripe){ctx.fillStyle='#e8edf0';ctx.fillRect(x-half,y,Math.max(2,half*.035),H/22+2);ctx.fillRect(x+half-Math.max(2,half*.035),y,Math.max(2,half*.035),H/22+2)}
+// dashed center
+if(i%2===0){ctx.fillStyle='#e8e4d5';ctx.fillRect(x-2*s,y,4*s,H/22*.55)}
+// roadside trees
+if(i%2===0){drawTree(x-half-35*s,y+4*s,s*.55);drawTree(x+half+42*s,y+4*s,s*.62)}
+}
+let px=center+playerX*W*.28;drawCar(px,H*.78,Math.min(W/390,1.05));
+}
+function update(dt){
+if(keys.gas)speed+=48*dt;else speed-=13*dt;if(keys.brake)speed-=90*dt;speed=Math.max(0,Math.min(190,speed));
+let dir=(keys.right?1:0)-(keys.left?1:0);steer+=(dir-steer)*Math.min(1,dt*5);
+playerX+=steer*dt*(.55+speed/100);playerX=Math.max(-1.35,Math.min(1.35,playerX));
+curveTimer-=dt;if(curveTimer<=0){curveTarget=(Math.random()-.5)*.85;curveTimer=2.5+Math.random()*3}
+roadCurve+=(curveTarget-roadCurve)*dt*.16;
+dist+=speed*dt/3.6;
+if(Math.abs(playerX-roadCurve*.55)>.92&&speed>25){speed-=35*dt;shake=3}
+shake=Math.max(0,shake-dt*10);
+speedEl.textContent=Math.round(speed)+' км/ч';distEl.textContent=Math.floor(dist)+' м';
+}
+function loop(now){if(!running)return;let dt=Math.min((now-last)/1000,.05);last=now;acc+=dt;const step=1/30;while(acc>=step){update(step);acc-=step}render(dt);requestAnimationFrame(loop)}
+// static preview behind start overlay
+render(0);
+})();
+</script>
+</body>
+</html>
