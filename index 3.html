@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>W210 Winter Drive</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101a24;color:#fff;font-family:Arial,sans-serif;touch-action:none}canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:12px 14px auto;display:flex;justify-content:space-between;pointer-events:none;text-shadow:0 2px 7px #000;font-weight:700}#speed{font-size:30px}#sub{font-size:11px;letter-spacing:2px;color:#d9e7ef;margin-top:2px}#distance{font-size:15px}
+#controls{position:fixed;bottom:18px;left:0;right:0;display:flex;justify-content:space-between;padding:0 20px;pointer-events:none}.pad{display:flex;gap:10px;pointer-events:auto}button{width:65px;height:65px;border-radius:18px;border:1px solid #ffffff70;background:#142536c9;color:white;font-size:26px;font-weight:bold;touch-action:none;box-shadow:0 5px 18px #0007}button:active,.pressed{background:#397ca5}
+#start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#07121dbb;padding:22px;text-align:center}.panel{width:min(350px,100%);padding:28px 24px;border-radius:22px;background:linear-gradient(145deg,#263e51f2,#0c1b29f5);border:1px solid #ffffff38;box-shadow:0 18px 60px #0009}h1{font-size:26px;margin:0 0 8px;letter-spacing:1px}p{font-size:14px;line-height:1.5;color:#d5e2ea}#go{width:auto;height:auto;padding:14px 26px;font-size:15px;border:0;background:#287caf;border-radius:12px}
+#hint{position:fixed;top:70px;left:14px;font-size:10px;letter-spacing:1px;color:#fff9;text-shadow:0 2px 4px #000;pointer-events:none}
+</style></head><body>
+<canvas id="game"></canvas>
+<div id="hud"><div><div id="speed">0 <small style="font-size:13px">КМ/Ч</small></div><div id="sub">MERCEDES-BENZ • W210 E-CLASS</div></div><div id="distance">0 м</div></div>
+<div id="hint">WINTER ROAD • REAR CAMERA</div>
+<div id="controls"><div class="pad"><button id="left">◀</button><button id="right">▶</button></div><div class="pad"><button id="brake">▼</button><button id="gas">▲</button></div></div>
+<div id="start"><div class="panel"><h1>MERCEDES-BENZ W210</h1><p>Зимний заезд. Разгоняйся, проходи повороты и аккуратно контролируй занос.</p><p>Графика улучшена, управление адаптировано под iPhone.</p><button id="go">НАЧАТЬ ЗАЕЗД</button></div></div>
+<script>
+(()=>{
+const c=document.querySelector('canvas'),g=c.getContext('2d',{alpha:false}),$=id=>document.getElementById(id);
+let w,h,dpr=1,started=false,last=0,acc=0,speed=0,meters=0,player=0,steer=0,curve=0,target=0,curveT=0,drift=0,seed=0;
+const k={l:0,r:0,a:0,b:0},skid=[];
+function resize(){dpr=Math.min(devicePixelRatio||1,1.5);w=innerWidth;h=innerHeight;c.width=w*dpr;c.height=h*dpr;g.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();
+function control(id,key){let e=$(id);let on=v=>{k[key]=v;e.classList.toggle('pressed',!!v)};e.addEventListener('pointerdown',ev=>{ev.preventDefault();on(1)});['pointerup','pointercancel','pointerleave'].forEach(t=>e.addEventListener(t,ev=>{ev.preventDefault();on(0)}))}
+control('left','l');control('right','r');control('gas','a');control('brake','b');
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft')k.l=1;if(e.key==='ArrowRight')k.r=1;if(e.key==='ArrowUp')k.a=1;if(e.key==='ArrowDown')k.b=1});addEventListener('keyup',e=>{if(e.key==='ArrowLeft')k.l=0;if(e.key==='ArrowRight')k.r=0;if(e.key==='ArrowUp')k.a=0;if(e.key==='ArrowDown')k.b=0});
+function poly(p,col){g.fillStyle=col;g.beginPath();g.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)g.lineTo(p[i][0],p[i][1]);g.closePath();g.fill()}
+function tree(x,y,s){g.save();g.translate(x,y);g.fillStyle='#514b45';g.fillRect(-2*s,0,4*s,18*s);for(let j=0;j<3;j++){let yy=-s*34+j*s*14;poly([[-s*19,yy+s*16],[0,yy-s*16],[s*19,yy+s*16]],j===0?'#24483f':'#315b4d');poly([[-s*12,yy+s*11],[0,yy-s*9],[s*12,yy+s*11]],'#dce8e9')}g.restore()}
+function roadPoint(t){let y=h*.31+(h*.77-h*.31)*t;let bend=curve*(1-t)*(1-t)*w*.35;return {x:w/2+bend,y,half:w*(.035+t*.34)}}
+function drawRoad(){
+let sky=g.createLinearGradient(0,0,0,h*.55);sky.addColorStop(0,'#7199b1');sky.addColorStop(.65,'#c4dbe5');sky.addColorStop(1,'#eaf1f3');g.fillStyle=sky;g.fillRect(0,0,w,h);
+poly([[0,h*.36],[w*.13,h*.25],[w*.25,h*.34],[w*.4,h*.22],[w*.57,h*.34],[w*.76,h*.24],[w*.9,h*.34],[w,h*.25],[w,h],[0,h]],'#dce8e9');
+g.fillStyle='#f5f8f8';g.fillRect(0,h*.34,w,h*.66);
+for(let i=0;i<24;i++){let t=i/24,p=roadPoint(t),q=roadPoint(Math.min(1,t+.045)),s=.22+t*1.6;let left=p.x-p.half,right=p.x+p.half;
+poly([[left-20*s,p.y],[right+20*s,p.y],[q.x+q.half+20*s,q.y],[q.x-q.half-20*s,q.y]],'#f8fbfc');
+poly([[left,p.y],[right,p.y],[q.x+q.half,q.y],[q.x-q.half,q.y]],'#424c54');
+poly([[left+4*s,p.y],[left+13*s,p.y],[q.x-q.half+13*s,q.y],[q.x-q.half+4*s,q.y]],'#d9e0e2');
+poly([[right-13*s,p.y],[right-4*s,p.y],[q.x+q.half-4*s,q.y],[q.x+q.half-13*s,q.y]],'#d9e0e2');
+if(i%2===0){let cx=(p.x+q.x)/2,yy=(p.y+q.y)/2;poly([[cx-2*s,yy],[cx+2*s,yy],[cx+2.5*s,q.y-2],[cx-2.5*s,q.y-2]],'#e8e5d8')}
+if(i%2===0){tree(left-38*s,p.y+5*s,.45*s);tree(right+43*s,p.y+4*s,.52*s)}
+}
+}
+function car(x,y,scale){
+g.save();g.translate(x,y);g.rotate(drift*.08);g.scale(scale,scale);
+// shadow
+g.fillStyle='#17232c66';g.beginPath();g.ellipse(0,8,65,103,0,0,Math.PI*2);g.fill();
+// tyres
+g.fillStyle='#101519';g.fillRect(-53,-54,16,47);g.fillRect(37,-54,16,47);g.fillRect(-53,40,16,47);g.fillRect(37,40,16,47);
+g.fillStyle='#9ba5aa';for(let xw of [-45,45])for(let yw of [-39,55]){g.fillRect(xw-4,yw-5,8,10)}
+// body outline
+poly([[-35,-96],[35,-96],[49,-72],[54,-35],[51,61],[39,91],[-39,91],[-51,61],[-54,-35],[-49,-72]],'#687780');
+let body=g.createLinearGradient(-45,0,48,0);body.addColorStop(0,'#657985');body.addColorStop(.25,'#dfe8ed');body.addColorStop(.55,'#9eafb9');body.addColorStop(.82,'#e7edf0');body.addColorStop(1,'#647984');
+poly([[-32,-92],[32,-92],[45,-68],[48,-30],[46,57],[35,85],[-35,85],[-46,57],[-48,-30],[-45,-68]],body);
+poly([[-35,-70],[35,-70],[39,-32],[-39,-32]],'#233d50');
+poly([[-32,-65],[0,-68],[32,-65],[34,-36],[-34,-36]],'#3c5b70');
+g.strokeStyle='#dce6eb';g.lineWidth=2;g.beginPath();g.moveTo(0,-67);g.lineTo(0,-35);g.stroke();
+poly([[-42,-27],[42,-27],[40,42],[-40,42]],'#9eafb9');
+g.fillStyle='#6c7f89';g.fillRect(-42,-25,84,3);g.fillRect(-41,39,82,3);
+g.fillStyle='#202b31';g.fillRect(-42,4,84,3);
+g.fillStyle='#e8f1f4';g.fillRect(-42,-82,19,10);g.fillRect(23,-82,19,10);g.fillStyle='#d7e8ee';g.fillRect(-39,-80,12,5);g.fillRect(27,-80,12,5);
+g.fillStyle='#a92c32';g.fillRect(-42,69,19,10);g.fillRect(23,69,19,10);g.fillStyle='#f0d8b0';g.fillRect(-38,72,10,3);g.fillRect(28,72,10,3);
+g.fillStyle='#c5d0d5';g.fillRect(-12,72,24,9);g.fillStyle='#384b58';g.font='bold 6px Arial';g.textAlign='center';g.fillText('E 320',0,78);
+g.strokeStyle='#53636c';g.lineWidth=2;g.beginPath();g.moveTo(-46,20);g.lineTo(-51,20);g.moveTo(46,20);g.lineTo(51,20);g.stroke();
+g.restore();
+}
+function render(){
+drawRoad();
+let px=w/2+player*w*.27;for(let i=0;i<skid.length;i++){let s=skid[i];g.globalAlpha=s.a;g.strokeStyle='#52616a';g.lineWidth=2;g.beginPath();g.moveTo(s.x-13,s.y);g.lineTo(s.x+13,s.y+16);g.stroke()}g.globalAlpha=1;
+car(px,h*.79,Math.min(w/390,1.08));
+let v=g.createLinearGradient(0,h*.82,0,h);v.addColorStop(0,'#111c2500');v.addColorStop(1,'#0a1219aa');g.fillStyle=v;g.fillRect(0,h*.82,w,h*.18);
+}
+function update(dt){if(k.a)speed+=54*dt;else speed-=10*dt;if(k.b)speed-=95*dt;speed=Math.max(0,Math.min(210,speed));let d=k.r-k.l;steer+=(d-steer)*Math.min(1,dt*5);player+=steer*dt*(.6+speed/110);player+=(curve*.45-player)*dt*.035;player=Math.max(-1.25,Math.min(1.25,player));curveT-=dt;if(curveT<=0){target=(Math.random()-.5)*1.25;curveT=2.2+Math.random()*3.2}curve+=(target-curve)*dt*.22;drift+=(steer*speed/180-drift)*dt*2.3;meters+=speed*dt/3.6;if(Math.abs(steer)>.45&&speed>45){let x=w/2+player*w*.27;skid.push({x:x-17,y:h*.82,a:.28});skid.push({x:x+17,y:h*.82,a:.28})}for(let s of skid){s.y+=speed*dt*.65;s.a-=dt*.025}while(skid.length>90||skid.length&&skid[0].a<=0)skid.shift();$('speed').innerHTML=Math.round(speed)+' <small style="font-size:13px">КМ/Ч</small>';$('distance').textContent=Math.floor(meters)+' м'}
+function loop(now){if(!started)return;let dt=Math.min((now-last)/1000,.05);last=now;acc+=dt;while(acc>=1/30){update(1/30);acc-=1/30}render();requestAnimationFrame(loop)}
+$('go').onclick=()=>{$('start').style.display='none';started=true;last=performance.now();requestAnimationFrame(loop)};render();
+})();
+</script></body></html>
