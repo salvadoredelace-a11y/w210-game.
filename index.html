@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Mercedes W210 — Winter Run</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07111b;color:#fff;font-family:system-ui,-apple-system,sans-serif;touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#hud{position:absolute;inset:0;pointer-events:none}
+#brand{position:absolute;top:12px;left:14px;font-size:11px;letter-spacing:3px;text-shadow:0 2px 6px #000}
+#speedbox{position:absolute;right:14px;top:10px;text-align:right;text-shadow:0 2px 6px #000}
+#speed{font-size:32px;font-weight:800;line-height:1}#unit{font-size:10px;letter-spacing:2px}#gear{font-size:12px;margin-top:3px}
+#msg{position:absolute;left:50%;bottom:112px;transform:translateX(-50%);font-size:11px;white-space:nowrap;text-shadow:0 2px 5px #000}
+#controls{position:absolute;bottom:18px;left:0;right:0;display:flex;justify-content:space-between;padding:0 16px;pointer-events:auto;align-items:end}
+.group{display:flex;gap:10px}.ctrl{width:65px;height:65px;border:1px solid #ffffff70;border-radius:18px;background:#101e2dcc;color:#fff;font-size:25px;font-weight:700;touch-action:none;user-select:none}
+.ctrl:active,.ctrl.down{background:#dce8ef77}#gas{height:84px;background:#164337dd}#brake{background:#51202add}
+#overlay{position:absolute;inset:0;z-index:4;display:flex;align-items:center;justify-content:center;padding:22px;background:linear-gradient(#07111bd9,#07111bf2)}
+.panel{width:min(440px,100%);padding:25px;border:1px solid #8097a966;border-radius:22px;background:linear-gradient(145deg,#1a3042,#09141f);box-shadow:0 20px 70px #0009}
+.kicker{font-size:10px;letter-spacing:4px;color:#a9c1d1}h1{font-size:31px;margin:9px 0}.sub{font-size:14px;line-height:1.55;color:#bdcbd5}
+#start{width:100%;padding:16px;margin-top:22px;border:0;border-radius:12px;background:#e0ebf1;color:#101b24;font-size:15px;font-weight:850;letter-spacing:1px}
+.note{text-align:center;color:#8da2b2;font-size:10px;margin-top:13px}
+#rotate{display:none;position:absolute;inset:0;z-index:3;align-items:center;justify-content:center;background:#07111b;color:#fff;text-align:center;padding:30px}
+@media (orientation:portrait) and (max-width:650px){#rotate{display:none}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div id="brand">MERCEDES · W210 · WINTER RUN</div>
+ <div id="speedbox"><div id="speed">000</div><div id="unit">KM/H</div><div id="gear">N · AUTOMATIC</div></div>
+ <div id="msg">KEEP IT ON THE ROAD</div>
+ <div id="controls">
+  <div class="group"><button class="ctrl" id="left">‹</button><button class="ctrl" id="right">›</button></div>
+  <div class="group"><button class="ctrl" id="brake">Ⅱ</button><button class="ctrl" id="gas">▲</button></div>
+ </div>
+</div>
+<div id="overlay"><div class="panel">
+ <div class="kicker">NIGHT DRIVE EXPERIENCE</div>
+ <h1>MERCEDES W210</h1>
+ <div class="sub">Зимняя трасса. Ночной лес. Задний привод.<br>Автономная версия для телефона.</div>
+ <button id="start">НАЧАТЬ ЗАЕЗД</button>
+ <div class="note">Поворот: ‹ › · Газ: ▲ · Тормоз: Ⅱ</div>
+</div></div>
+<script>
+(function(){
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+let W=0,H=0,dpr=1,started=false,last=0,speed=0,steer=0,offset=0,travel=0;
+const keys={left:false,right:false,gas:false,brake:false};
+function resize(){dpr=Math.min(devicePixelRatio||1,1.6);W=innerWidth;H=innerHeight;canvas.width=Math.floor(W*dpr);canvas.height=Math.floor(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+function bind(id,k){const el=$(id);const down=e=>{e.preventDefault();keys[k]=true;el.classList.add('down')};const up=e=>{e.preventDefault();keys[k]=false;el.classList.remove('down')};el.addEventListener('pointerdown',down);['pointerup','pointercancel','pointerleave'].forEach(t=>el.addEventListener(t,up))}
+bind('left','left');bind('right','right');bind('gas','gas');bind('brake','brake');
+addEventListener('keydown',e=>{if(['ArrowLeft','a'].includes(e.key))keys.left=true;if(['ArrowRight','d'].includes(e.key))keys.right=true;if(['ArrowUp','w'].includes(e.key))keys.gas=true;if(['ArrowDown','s'].includes(e.key))keys.brake=true});
+addEventListener('keyup',e=>{if(['ArrowLeft','a'].includes(e.key))keys.left=false;if(['ArrowRight','d'].includes(e.key))keys.right=false;if(['ArrowUp','w'].includes(e.key))keys.gas=false;if(['ArrowDown','s'].includes(e.key))keys.brake=false});
+$('start').addEventListener('click',()=>{$('overlay').style.display='none';started=true;last=performance.now();});
+function poly(points,color){ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);ctx.closePath();ctx.fill()}
+function tree(x,y,s){ctx.fillStyle='#263a3d';ctx.fillRect(x-s*.06,y-s*.1,s*.12,s*.48);poly([[x,y-s],[x-s*.38,y-s*.18],[x+s*.38,y-s*.18]],'#183332');poly([[x,y-s*.68],[x-s*.32,y-s*.02],[x+s*.32,y-s*.02]],'#254442');}
+function renderScene(){
+ const sky=ctx.createLinearGradient(0,0,0,H*.65);sky.addColorStop(0,'#071321');sky.addColorStop(.65,'#40566a');sky.addColorStop(1,'#b8c8d2');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#dce6ec';ctx.fillRect(0,H*.48,W,H*.52);
+ // distant forest
+ for(let side=0;side<2;side++)for(let i=0;i<22;i++){let z=((i*43+travel*.55)%950)/950;let y=H*.44+z*z*H*.24;let scale=.12+z*1.15;let x=side?W*.68+z*W*.55:W*.32-z*W*.55;tree(x+(side?1:-1)*Math.sin(i*8)*10,y,scale*H*.24)}
+ const horizon=H*.47,vanX=W/2-offset*W*.045;
+ poly([[vanX-W*.075,horizon],[vanX+W*.075,horizon],[W*1.05,H],[W*-.05,H]],'#303b45');
+ // road edges
+ ctx.strokeStyle='#f4f7f8';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(vanX-W*.075,horizon);ctx.lineTo(-W*.04,H);ctx.moveTo(vanX+W*.075,horizon);ctx.lineTo(W*1.04,H);ctx.stroke();
+ // dashed center line with perspective
+ for(let i=0;i<13;i++){let z=((i*78+travel*2.4)%1000)/1000;let y=horizon+z*z*(H-horizon);let half=.075+(z*.9);let x=vanX+(W/2-vanX)*z;ctx.strokeStyle='#e5edf1';ctx.lineWidth=1+z*5;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+4+z*34);ctx.stroke()}
+ // snow particles
+ for(let i=0;i<65;i++){let x=(i*137+Math.sin(i*7+travel*.03)*23)%W;let y=(i*71+travel*1.2)%H;ctx.fillStyle='rgba(255,255,255,.55)';ctx.fillRect(x,y,1.5,1.5)}
+ // hood
+ poly([[W*.23,H],[W*.28,H*.87],[W*.72,H*.87],[W*.77,H]],'#111c26');
+ ctx.fillStyle='#344653';ctx.fillRect(W*.31,H*.91,W*.38,H*.018);
+ // dashboard and interior frame
+ poly([[0,H*.77],[W*.18,H*.72],[W*.82,H*.72],[W,H*.77],[W,H],[0,H]],'#0c141c');
+ ctx.fillStyle='#26333e';ctx.fillRect(W*.08,H*.79,W*.84,H*.035);
+ // steering wheel
+ ctx.strokeStyle='#070c11';ctx.lineWidth=Math.max(8,W*.018);ctx.beginPath();ctx.arc(W*.5,H*.9,Math.min(W,H)*.105,0,Math.PI*2);ctx.stroke();
+ ctx.strokeStyle='#84919a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(W*.5,H*.9,Math.min(W,H)*.095,0,Math.PI*2);ctx.stroke();
+ ctx.fillStyle='#1d2933';ctx.beginPath();ctx.arc(W*.5,H*.9,Math.min(W,H)*.035,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#66737e';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(W*.5,H*.9);ctx.lineTo(W*.5,H*.8);ctx.moveTo(W*.5,H*.9);ctx.lineTo(W*.42,H*.94);ctx.moveTo(W*.5,H*.9);ctx.lineTo(W*.58,H*.94);ctx.stroke();
+ // instrument glow
+ ctx.fillStyle='#7db7d5';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('E 55 AMG',W*.5,H*.79);
+}
+function loop(t){requestAnimationFrame(loop);let dt=Math.min((t-last)/1000,.04);last=t;
+ if(started){if(keys.gas)speed+=38*dt;else speed-=6*dt;if(keys.brake)speed-=65*dt;speed=Math.max(0,Math.min(220,speed));let target=(keys.left?1:0)-(keys.right?1:0);steer+=(target-steer)*Math.min(1,dt*5);offset+=steer*dt*(speed/36);offset*=Math.pow(.986,dt*60);offset=Math.max(-5,Math.min(5,offset));travel+=speed*dt*.9;
+ $('speed').textContent=String(Math.round(speed)).padStart(3,'0');$('gear').textContent=speed<1?'N · AUTOMATIC':speed<40?'1 · AUTOMATIC':speed<80?'2 · AUTOMATIC':speed<130?'3 · AUTOMATIC':'4 · AUTOMATIC';$('msg').textContent=Math.abs(offset)>4.5?'ОСТОРОЖНО, СЪЕЗЖАЕШЬ С ДОРОГИ':'DISTANCE  '+(travel/1000).toFixed(2)+' KM';
+ }
+ renderScene();if(started){ctx.save();ctx.translate(0,0);ctx.restore()}
+}
+requestAnimationFrame(loop);
+})();
+</script>
+</body></html>
