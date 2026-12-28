@@ -164,6 +164,7 @@ function animate(now){
  for(let i=0;i<snowCount;i++){a.array[i*3+1]-=dt*3.2;a.array[i*3+2]+=speed*dt*.045;if(a.array[i*3+1]<.2){a.array[i*3+1]=24+Math.random()*4;a.array[i*3]=(Math.random()-.5)*130}if(a.array[i*3+2]>35)a.array[i*3+2]=-290}
  a.needsUpdate=true;
  renderer.render(scene,camera);
+requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.7))}
