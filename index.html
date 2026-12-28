@@ -116,7 +116,7 @@ if(!throttle&&!braking){v*=Math.max(0,1-(hand?1.8:.36)*dt);if(Math.abs(v)<.08)v=
 v=B.Scalar.Clamp(v,-10,48);
 let steer=(right?1:0)-(left?1:0);state.steer+= (steer-state.steer)*Math.min(1,dt*5);
 let grip=hand?.48:.9;let speedFactor=Math.min(1,Math.abs(v)/8);state.slip+=(Math.abs(state.steer)*speedFactor*(hand?1.2:.35)-state.slip)*dt*2;
-state.yaw+=state.steer*dt*(.12+Math.abs(v)*.035)*(v<0?-1:1)*(1-state.slip*.32);
+state.yaw+=state.steer*dt*(.08+Math.abs(v)*.012)*(v<0?-1:1)*(1-state.slip*.25);
 state.yaw*=Math.pow(.995,dt*60);
 let forward=new B.Vector3(Math.sin(state.yaw),0,-Math.cos(state.yaw));
 state.x+=forward.x*v*dt;state.z+=forward.z*v*dt;state.speed=v;state.distance+=Math.abs(v)*dt/3.6;
