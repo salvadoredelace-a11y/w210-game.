@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>W210 Winter Drive</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bb9cc;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}#renderCanvas{width:100%;height:100%;display:block;touch-action:none;outline:0}
+#hud{position:fixed;inset:0;pointer-events:none;color:#f7fbff;text-shadow:0 2px 8px #06121dcc}
+.top{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.glass{background:linear-gradient(145deg,#071521d9,#102b3bb8);border:1px solid #d7efff42;box-shadow:0 8px 24px #06121d55;backdrop-filter:blur(12px);border-radius:15px;padding:10px 13px}
+.brand{font-size:11px;font-weight:900;letter-spacing:2px;color:#d9edfa}.speed{font-size:28px;font-weight:850;line-height:1.05;font-variant-numeric:tabular-nums}.unit{font-size:10px;letter-spacing:1.5px;opacity:.8}.stats{font-size:10px;opacity:.8;margin-top:5px;letter-spacing:.7px}
+button{font:inherit;color:white;pointer-events:auto;border:1px solid #d9efff55;background:#102b3bd9;box-shadow:0 6px 18px #06121d55;backdrop-filter:blur(10px);border-radius:13px;padding:10px 12px;font-weight:800;font-size:11px;letter-spacing:.6px}
+#cameraBtn{min-width:116px}
+#gear{position:absolute;top:88px;left:12px;font-size:12px;font-weight:900;letter-spacing:1px}
+#message{position:absolute;top:88px;right:12px;font-size:10px;opacity:.8;text-align:right}
+#controls{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:0;right:0;padding:0 15px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+.group{display:flex;gap:9px;align-items:end;pointer-events:auto}
+.pad{width:62px;height:62px;border-radius:19px;font-size:28px;display:grid;place-items:center;padding:0;user-select:none;-webkit-user-select:none;touch-action:none}
+.pad.active{background:#e9f7ff55;transform:scale(.96)}
+#gas{height:82px;width:68px;background:linear-gradient(150deg,#267e65ed,#124d43ed);font-size:25px}
+#brake{height:68px;width:68px;background:linear-gradient(150deg,#a94b50ed,#632b37ed);font-size:10px}
+#hand{height:50px;width:60px;font-size:9px}
+#help{position:absolute;bottom:114px;left:0;right:0;text-align:center;font-size:10px;letter-spacing:.7px;opacity:.7}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(#a9c6d8,#dce8ed);color:#102b3b;font-weight:800;z-index:5}
+#loading span{display:block;font-size:12px;font-weight:600;opacity:.65;margin-top:8px;text-align:center}
+@media(min-width:800px){.pad{width:72px;height:72px}#gas{height:90px;width:78px}}
+</style>
+</head>
+<body>
+<canvas id="renderCanvas"></canvas>
+<div id="loading">W210 WINTER DRIVE<span>Загружаем зимнюю трассу…</span></div>
+<div id="hud">
+ <div class="top">
+  <div class="glass"><div class="brand">MERCEDES • W210</div><div class="speed"><span id="speed">0</span> <span class="unit">KM/H</span></div><div class="stats"><span id="distance">0</span> М · <span id="surface">SNOW</span></div></div>
+  <button id="cameraBtn">КАМЕРА · СЗАДИ</button>
+ </div>
+ <div id="gear" class="glass">D · DRIVE</div>
+ <div id="message" class="glass">WINTER TEST AREA<br>ABS · ESP SIM</div>
+ <div id="help">УПРАВЛЕНИЕ · СТРЕЛКИ / WASD · УДЕРЖИВАЙ ГАЗ И РУЛИ</div>
+ <div id="controls">
+  <div class="group"><button class="pad" id="left">‹</button><button class="pad" id="right">›</button></div>
+  <div class="group"><button class="pad" id="hand">РУЧНИК</button><button class="pad" id="brake">ТОРМОЗ</button><button class="pad" id="gas">▲</button></div>
+ </div>
+</div>
+<script src="https://cdn.babylonjs.com/babylon.js"></script>
+<script>
+(()=> {
+const loading=document.getElementById('loading');
+const canvas=document.getElementById('renderCanvas');
+if(!window.BABYLON){loading.innerHTML='Не удалось загрузить 3D-движок<span>Проверь интернет и обнови страницу</span>';return;}
+const B= BABYLON, engine=new B.Engine(canvas,true,{preserveDrawingBuffer:false,stencil:true,antialias:true,powerPreference:"high-performance"});
+engine.setHardwareScalingLevel(Math.max(1,window.devicePixelRatio>2?1.5:1));
+const scene=new B.Scene(engine);scene.clearColor=new B.Color4(.66,.79,.87,1);scene.fogMode=B.Scene.FOGMODE_EXP2;scene.fogDensity=.0038;scene.fogColor=new B.Color3(.72,.82,.88);
+const camera=new B.FollowCamera("follow",new B.Vector3(0,4,9),scene);camera.radius=9;camera.heightOffset=3.15;camera.rotationOffset=180;camera.cameraAcceleration=.045;camera.maxCameraSpeed=18;camera.lowerRadiusLimit=6;camera.upperRadiusLimit=13;camera.attachControl(canvas,true);scene.activeCamera=camera;
+const hemi=new B.HemisphericLight("sky",new B.Vector3(0,1,0),scene);hemi.intensity=.82;hemi.groundColor=new B.Color3(.35,.43,.5);
+const sun=new B.DirectionalLight("sun",new B.Vector3(-.45,-1,.35),scene);sun.position=new B.Vector3(40,65,-35);sun.intensity=1.05;
+const shadow=new B.ShadowGenerator(1024,sun);shadow.useBlurExponentialShadowMap=true;shadow.blurKernel=16;shadow.setDarkness(.25);
+const mat=(name,color,rough=.8,metal=0)=>{let m=new B.PBRMaterial(name,scene);m.albedoColor=B.Color3.FromHexString(color);m.roughness=rough;m.metallic=metal;return m};
+const snow=mat("fresh snow","#e9f1f4",1),road=mat("packed snow road","#687985",.96),roadEdge=mat("road edge","#dbe5e9",1),dark=mat("rubber","#101820",.96),chrome=mat("chrome","#b9c7ce",.24,.82),glass=mat("blue glass","#294454",.18,.28),black=mat("black trim","#101820",.55,.25),red=mat("tail lamps","#b51d25",.35),head=mat("headlights","#fff0c8",.18),wood=mat("interior trim","#4b3021",.6);
+const bodyMat=mat("deep midnight blue metallic","#172b40",.28,.72),bodyHi=mat("body highlights","#263e56",.25,.68),seatMat=mat("leather","#171d22",.95);
+const ground=B.MeshBuilder.CreateGround("snowfield",{width:260,height:500},scene);ground.position.z=-170;ground.material=snow;ground.receiveShadows=true;
+const roadMesh=B.MeshBuilder.CreateGround("winter road",{width:10,height:500},scene);roadMesh.position.y=.015;roadMesh.position.z=-170;roadMesh.material=road;roadMesh.receiveShadows=true;
+for(let x of [-5.2,5.2]){let edge=B.MeshBuilder.CreateBox("snow bank",{width:.55,height:.22,depth:500},scene);edge.position.set(x,.08,-170);edge.material=roadEdge;}
+for(let x of [-3.3,3.3]){let line=B.MeshBuilder.CreateBox("road line",{width:.09,height:.025,depth:500},scene);line.position.set(x,.04,-170);line.material=roadEdge;}
+const dashMat=mat("lane dash","#e8eceb",.9);for(let z=-5;z>-420;z-=12){let d=B.MeshBuilder.CreateBox("center dash",{width:.13,height:.03,depth:4.5},scene);d.position.set(0,.045,z);d.material=dashMat;}
+function makeTree(x,z,scale=1){let trunk=B.MeshBuilder.CreateCylinder("fir trunk",{height:2.1*scale,diameter:.28*scale},scene);trunk.position.set(x,1.05*scale,z);trunk.material=wood;let green=["#18382f","#21483b","#294f42"][Math.floor(Math.random()*3)];for(let j=0;j<3;j++){let crown=B.MeshBuilder.CreateCylinder("fir crown",{height:(2.25-j*.22)*scale,diameterTop:0,diameterBottom:(2.15-j*.42)*scale,tessellation:7},scene);crown.position.set(x,(2.05+j*.78)*scale,z);crown.material=mat("fir "+green,green,.98);let cap=B.MeshBuilder.CreateCylinder("snow cap",{height:(2.15-j*.22)*scale,diameterTop:0,diameterBottom:(2.2-j*.42)*scale*.94,tessellation:7},scene);cap.position.set(x,(2.13+j*.78)*scale,z-.015);cap.material=snow;}}
+for(let side of [-1,1])for(let i=0;i<38;i++){let z=-8-i*11-Math.random()*7,x=side*(8+Math.random()*13);makeTree(x,z,.75+Math.random()*.7);}
+for(let i=0;i<12;i++){let hill=B.MeshBuilder.CreateSphere("snow hill",{diameter:1,segments:8},scene);hill.scaling.set(9+Math.random()*9,3+Math.random()*4,10+Math.random()*8);hill.position.set((i%2?1:-1)*(20+Math.random()*12),-1.2,-55-i*29);hill.material=snow;}
+const carRoot=new B.TransformNode("W210",scene);carRoot.position.y=.2;
+function box(name,w,h,d,x,y,z,material,parent=carRoot){let m=B.MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);m.position.set(x,y,z);m.material=material;m.parent=parent;return m;}
+function cyl(name,diam,depth,x,y,z,material,parent=carRoot){let m=B.MeshBuilder.CreateCylinder(name,{diameter:diam,height:depth,tessellation:24},scene);m.position.set(x,y,z);m.material=material;m.parent=parent;return m;}
+// Long, low W210 body with distinct hood, trunk and cabin.
+box("lower shell",1.86,.48,4.45,0,.72,0,bodyMat);
+box("hood",1.82,.19,1.36,0,.99,-1.53,bodyHi);
+box("trunk",1.78,.24,.92,0,.99,1.77,bodyMat);
+box("front bumper",1.91,.19,.16,0,.49,-2.25,chrome);
+box("rear bumper",1.91,.19,.16,0,.49,2.25,chrome);
+box("roof",1.53,.17,1.85,0,1.75,.05,bodyMat);
+let windshield=B.MeshBuilder.CreateBox("windshield",{width:1.52,height:.72,depth:.08},scene);windshield.position.set(0,1.43,-.88);windshield.rotation.x=-.34;windshield.material=glass;windshield.parent=carRoot;
+let rearGlass=B.MeshBuilder.CreateBox("rear glass",{width:1.48,height:.62,depth:.08},scene);rearGlass.position.set(0,1.43,1.15);rearGlass.rotation.x=.38;rearGlass.material=glass;rearGlass.parent=carRoot;
+for(let side of [-1,1]){for(let z of [-.42,.64]){let win=box("side window",.045,.57,.91,side*.77,1.43,z,glass);win.rotation.x=0;}box("door chrome strip",.035,.045,2.05,side*.94,.73,.15,chrome);box("mirror",.2,.13,.22,side*.98,1.25,-.9,bodyMat);box("side skirt",.08,.14,2.6,side*.88,.43,.1,black);}
+for(let side of [-1,1]){box("headlamp",.49,.22,.08,side*.59,.91,-2.28,head);box("tail lamp",.5,.28,.08,side*.59,.88,2.28,red);box("fog lamp",.24,.1,.08,side*.68,.51,-2.29,head);}
+box("grille surround",.74,.35,.09,0,.83,-2.31,chrome);box("grille",.62,.26,.045,0,.83,-2.365,black);for(let y=0;y<4;y++)box("grille slat",.59,.018,.02,0,.73+y*.065,-2.395,chrome);
+box("front plate",.55,.12,.035,0,.57,-2.34,chrome);box("rear plate",.55,.12,.035,0,.58,2.34,chrome);
+// Three-point star on bonnet.
+let star=cyl("hood emblem",.12,.035,0,1.12,-2.03,chrome);star.scaling.y=.25;
+// Cabin detail for interior camera.
+const cabin=new B.TransformNode("interior",scene);cabin.parent=carRoot;
+box("dashboard",1.42,.22,.43,0,1.13,-.55,black,cabin);box("dash wood",1.36,.045,.12,0,1.25,-.62,wood,cabin);
+box("instrument cluster",.55,.15,.08,0,1.28,-.39,black,cabin);
+for(let side of [-1,1]){let seat=box("front seat",.58,.78,.22,side*.42,1.13,.25,seatMat,cabin);seat.rotation.x=-.08;let back=box("seat back",.58,.72,.2,side*.42,1.47,.47,seatMat,cabin);back.rotation.x=-.1;}
+let steering=cyl("steering wheel",.48,.055,-.43,1.34,-.23,black,cabin);steering.rotation.z=Math.PI/2;steering.rotation.x=Math.PI/2;
+box("center console",.35,.2,.68,0,.91,.05,black,cabin);
+const wheels=[];for(let side of [-1,1])for(let z of [-1.42,1.42]){let pivot=new B.TransformNode("wheel pivot",scene);pivot.parent=carRoot;pivot.position.set(side*.96,.48,z);let tire=B.MeshBuilder.CreateCylinder("tire",{diameter:.78,height:.28,tessellation:32},scene);tire.rotation.z=Math.PI/2;tire.material=dark;tire.parent=pivot;let rim=B.MeshBuilder.CreateCylinder("alloy wheel",{diameter:.48,height:.3,tessellation:24},scene);rim.rotation.z=Math.PI/2;rim.material=chrome;rim.parent=pivot;let hub=B.MeshBuilder.CreateCylinder("wheel hub",{diameter:.15,height:.32,tessellation:16},scene);hub.rotation.z=Math.PI/2;hub.material=black;hub.parent=pivot;wheels.push({pivot,tire,rim,z,side});}
+const starLight=new B.PointLight("headlight glow",new B.Vector3(0,1,-3),scene);starLight.intensity=.35;starLight.diffuse=new B.Color3(1,.85,.62);starLight.range=18;
+// Snow particles.
+const snowSys=new B.ParticleSystem("falling snow",850,scene);snowSys.particleTexture=new B.Texture("https://assets.babylonjs.com/textures/flare.png",scene);snowSys.emitter=new B.Vector3(0,10,-18);snowSys.minEmitBox=new B.Vector3(-24,0,-45);snowSys.maxEmitBox=new B.Vector3(24,13,18);snowSys.color1=new B.Color4(1,1,1,.85);snowSys.color2=new B.Color4(.8,.9,1,.7);snowSys.minSize=.035;snowSys.maxSize=.11;snowSys.minLifeTime=4;snowSys.maxLifeTime=8;snowSys.emitRate=115;snowSys.gravity=new B.Vector3(-.2,-1.8,0);snowSys.direction1=new B.Vector3(-.4,-1,-.4);snowSys.direction2=new B.Vector3(.4,-1,.4);snowSys.minEmitPower=.3;snowSys.maxEmitPower=.8;snowSys.updateSpeed=.01;snowSys.start();
+const state={speed:0,steer:0,yaw:0,x:0,z:0,slip:0,distance:0,cam:0};const input={gas:false,brake:false,left:false,right:false,hand:false};const keys={};
+function bind(id,key){let el=document.getElementById(id);const down=e=>{e.preventDefault();input[key]=true;el.classList.add("active")},up=e=>{e.preventDefault();input[key]=false;el.classList.remove("active")};el.addEventListener("pointerdown",down);el.addEventListener("pointerup",up);el.addEventListener("pointercancel",up);el.addEventListener("pointerleave",up);}
+bind("gas","gas");bind("brake","brake");bind("left","left");bind("right","right");bind("hand","hand");
+window.addEventListener("keydown",e=>{keys[e.key.toLowerCase()]=true;});window.addEventListener("keyup",e=>{keys[e.key.toLowerCase()]=false;});
+function pressed(k){const map={gas:["arrowup","w"],brake:["arrowdown","s"],left:["arrowleft","a"],right:["arrowright","d"],hand:[" "]};return input[k]||map[k].some(code=>keys[code]);}
+const camBtn=document.getElementById("cameraBtn");const camNames=["КАМЕРА · СЗАДИ","КАМЕРА · КАПОТ","КАМЕРА · САЛОН"];
+camBtn.addEventListener("click",()=>{state.cam=(state.cam+1)%3;camBtn.textContent=camNames[state.cam];});
+const cockpit=new B.FreeCamera("cockpit",new B.Vector3(0,1.45,0),scene);cockpit.fov=.9;
+const hoodCam=new B.FollowCamera("hood",new B.Vector3(0,1.6,-1),scene);hoodCam.radius=1.3;hoodCam.heightOffset=1.55;hoodCam.rotationOffset=180;hoodCam.cameraAcceleration=.2;hoodCam.maxCameraSpeed=50;
+function setCamera(){if(state.cam===0){scene.activeCamera=camera;camera.lockedTarget=carRoot;}else if(state.cam===1){scene.activeCamera=hoodCam;hoodCam.lockedTarget=carRoot;}else{scene.activeCamera=cockpit;cockpit.position=carRoot.position.add(new B.Vector3(0,1.47,-.12));cockpit.rotation=new B.Vector3(0,state.yaw+Math.PI,0);}}
+let last=performance.now(),lastHud=0;
+engine.runRenderLoop(()=>{let now=performance.now(),dt=Math.min((now-last)/1000,.04);last=now;
+let gas=pressed("gas"),brake=pressed("brake"),left=pressed("left"),right=pressed("right"),hand=pressed("hand");
+let throttle=gas?1:0,braking=brake?1:0;let v=state.speed;
+if(throttle){if(v<0)v+=26*dt;else v+=15*dt;}
+if(braking){if(v>0)v-=31*dt;else v-=12*dt;}
+if(!throttle&&!braking){v*=Math.max(0,1-(hand?1.8:.36)*dt);if(Math.abs(v)<.08)v=0;}
+v=B.Scalar.Clamp(v,-10,48);
+let steer=(right?1:0)-(left?1:0);state.steer+= (steer-state.steer)*Math.min(1,dt*5);
+let grip=hand?.48:.9;let speedFactor=Math.min(1,Math.abs(v)/8);state.slip+=(Math.abs(state.steer)*speedFactor*(hand?1.2:.35)-state.slip)*dt*2;
+state.yaw+=state.steer*dt*(.12+Math.abs(v)*.035)*(v<0?-1:1)*(1-state.slip*.32);
+state.yaw*=Math.pow(.995,dt*60);
+let forward=new B.Vector3(Math.sin(state.yaw),0,-Math.cos(state.yaw));
+state.x+=forward.x*v*dt;state.z+=forward.z*v*dt;state.speed=v;state.distance+=Math.abs(v)*dt/3.6;
+carRoot.position.x=state.x;carRoot.position.z=state.z;carRoot.rotation.y=state.yaw;
+wheels.forEach(w=>{w.pivot.rotation.y=(w.z<0?state.steer*.42:0);w.tire.rotation.x+=v*dt*1.3;w.rim.rotation.x=w.tire.rotation.x;});
+snowSys.emitter=new B.Vector3(state.x,9,state.z-18);
+ground.position.x=state.x;ground.position.z=state.z-170;roadMesh.position.x=state.x;roadMesh.position.z=state.z-170;
+scene.meshes.forEach(m=>{if(m.name==="center dash"||m.name==="fir trunk"||m.name==="fir crown"||m.name==="snow cap"||m.name==="snow hill"){if(m.position.z>state.z+30)m.position.z-=420;}});
+setCamera();if(now-lastHud>100){document.getElementById("speed").textContent=Math.round(Math.abs(v)*3.6);document.getElementById("distance").textContent=Math.round(state.distance);document.getElementById("gear").textContent=v<-.3?"R · REVERSE":v<.3?"N · NEUTRAL":"D · DRIVE";document.getElementById("surface").textContent=hand?"ICE / DRIFT":"SNOW";lastHud=now;}
+scene.render();
+});
+window.addEventListener("resize",()=>engine.resize());
+setTimeout(()=>loading.style.display="none",700);
+})();
+</script>
+</body></html>
